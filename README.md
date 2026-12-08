@@ -1,6 +1,6 @@
 # OCI Always Free Lab: Oracle 26ai for ₹0
 
-Scripts from The Engineer's Notebook series *OCI Always Free Lab*, Episodes 1–4. Every run is create → test → **destroy**, so nothing is left running.
+Scripts from The Engineer's Notebook series *OCI Always Free Lab*, Episodes 1–5. Every run is create → test → **destroy**, so nothing is left running.
 
 > Independent educational material, not affiliated with or endorsed by Oracle. Run at your own risk, and always check that resources are marked **Always Free**.
 
@@ -99,6 +99,22 @@ Set `ADB_NAME` if your database is not called `enlab26ai`.
 - **When a Gemini call fails, the Select AI error text contains your API key** (in the URL). Mask logs, and rotate a leaked key.
 - `claude-opus-5-5` returned HTTP 400 through Select AI (likely because it rejects sampling settings such as `temperature`); `claude-opus-4-6` works.
 - **Free Gemini Flash** may answer 503/429, and each failed call can block for minutes. Use Flash-Lite with pauses.
+## Episode 5: lock the database to your IP, then connect without a wallet
+
+`python 13_network_acl.py` (from the folder with your `wallet/`; set `ADB_NAME` if your database is not `enlab26ai`):
+
+| Step | Command | My result (8 Dec 2026) |
+|---|---|---|
+| 1 | `show` / `connect wallet` | no ACL, mTLS required; wallet connect OK (2.6 s) |
+| 2 | `mtls off` | **refused by OCI (400)**: one-way TLS needs a private endpoint, a VCN with an ACL, or a public IP with an ACL |
+| 3 | `acl 203.0.113.10` (not my IP) → `connect wallet` | listener refused after 66 s (DPY-6000, similar to ORA-12506) |
+| 4 | `acl myip` → `connect wallet` | OK (1.6 s) |
+| 5 | `connect tls` while mTLS is on | no TLS connect string is offered at all |
+| 6 | `mtls off` → `connect tls` | **OK without a wallet** (0.7 s) |
+| 7 | `acl 203.0.113.10` → `connect tls` | refused (65 s): without a wallet, the ACL is your front door |
+| 8 | `acl myip` → `mtls on` → `connect wallet` | OK (0.8 s) |
+
+Each ACL/mTLS change took 17–20 s. The script masks your IP, OCIDs and region in its output. Not tested: private endpoints, VCNs, removing the ACL again. If your home IP changes, run `acl myip` again.
 ## Always finish with
 
 ```
