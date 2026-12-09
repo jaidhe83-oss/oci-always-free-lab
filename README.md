@@ -115,6 +115,23 @@ Set `ADB_NAME` if your database is not called `enlab26ai`.
 | 8 | `acl myip` → `mtls on` → `connect wallet` | OK (0.8 s) |
 
 Each ACL/mTLS change took 17–20 s. The script masks your IP, OCIDs and region in its output. Not tested: private endpoints, VCNs, removing the ACL again. If your home IP changes, run `acl myip` again.
+## Episode 6: what Always Free can NOT do (tested, not guessed)
+
+`python 15_free_limits.py` (needs `ADB_ADMIN_PASSWORD` set for `create`):
+
+| Step | Command | My result (8 Dec 2026) |
+|---|---|---|
+| 1 | `limits` | 2 free databases, 2 Arm OCPUs, 12 GB Arm memory, 2 E2 micro cores |
+| 2 | `create enlab-free1`, `create enlab-free2` | AVAILABLE in 100 s / 96 s |
+| 3 | `create enlab-free3` | **REFUSED 400 QuotaExceeded** (adb-free-count) |
+| 4 | `try-scale enlab-free1` (4 ECPUs) | **REFUSED 403**: not supported in an Always Free database |
+| 5 | `try-autoscale enlab-free1` | **REFUSED 403** (same) |
+| 6 | `try-storage enlab-free1` (100 GB) | "ACCEPTED" (2.3 s), but it **stayed 20 GB** |
+| 7 | `try-private enlab-free1` | "ACCEPTED" (3.0 s), **never applied**: "Operation UPDATE_TENANT_DATABASE_PRIVATE_ENDPOINT is disabled" |
+| 8 | `destroy enlab-free1`, `destroy enlab-free2` | 97 s / 98 s (the script now waits if the database is still UPDATING; my first run got 409 IncorrectState) |
+| 9 | `limits` | right after: still "used 1"; back to 0 by the evening |
+
+`try-private` uses the `lab-public` subnet from `14_vm_lab.py net-up`. Lessons: read limits from the API; "ACCEPTED" is not "applied", so read the state back; a free limit is not reserved capacity (my free Arm VM got 500 "Out of host capacity" on all 37 tries that day).
 ## Always finish with
 
 ```
