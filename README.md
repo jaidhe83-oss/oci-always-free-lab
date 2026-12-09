@@ -132,6 +132,25 @@ Each ACL/mTLS change took 17–20 s. The script masks your IP, OCIDs and region 
 | 9 | `limits` | right after: still "used 1"; back to 0 by the evening |
 
 `try-private` uses the `lab-public` subnet from `14_vm_lab.py net-up`. Lessons: read limits from the API; "ACCEPTED" is not "applied", so read the state back; a free limit is not reserved capacity (my free Arm VM got 500 "Out of host capacity" on all 37 tries that day).
+
+## Episode 7: the whole lab in one script (up / status / ip / stop / down)
+
+`python 16_lab.py` (needs `ADB_ADMIN_PASSWORD` set for `up`). It only works in compartment `en-lab` and only deletes what it created (tag `lab=oci-free-lab`).
+
+| Step | Command | My result (9 Dec 2026) |
+|---|---|---|
+| 1 | `up` | created free 26ai DB in 159 s, allow list = my IP, no wallet needed; connected in 6.0 s |
+| 2 | `up` (again) | "already up - nothing created" (2 s) |
+| 3 | `status` | lab DB (tagged) + the free `lab-vcn` from `14_vm_lab.py` |
+| 4 | (my IP changed) | connect hung, failed after 67 s with DPY-6005 (no "access denied") |
+| 5 | `ip` | allow list back to my IP in 17 s; connect 1.0 s |
+| 6 | `stop`, then `up` | stopped in 18 s; started in 72 s |
+| 7 | `down` | dry run only: says what it would delete |
+| 8 | `down --yes` | deleted in 102 s, then prints status |
+| 9 | `down --yes` (again) | nothing to delete, no error |
+
+`ip` replaces the whole allow list with your current IP (right for a one-person lab). The network is removed with `python 14_vm_lab.py net-down`.
+
 ## Always finish with
 
 ```
