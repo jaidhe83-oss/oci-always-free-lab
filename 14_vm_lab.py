@@ -7,6 +7,7 @@
 #   python 14_vm_lab.py ssh "cmd"    run a command on the VM
 #   python 14_vm_lab.py port 1521    can my PC reach this port?
 #   python 14_vm_lab.py allow 1521   open a port for MY IP only
+#   python 14_vm_lab.py db           connect from my PC to FREEPDB1
 #   python 14_vm_lab.py vm-down      terminate VM + boot volume
 #   python 14_vm_lab.py net-down     delete the network
 import json, os, re, socket, subprocess, sys, time, urllib.request
@@ -111,6 +112,7 @@ def vm_up():
     try:
         vm = cc.launch_instance(m.LaunchInstanceDetails(
             compartment_id=LAB, availability_domain=ad,
+            fault_domain=os.environ.get("VM_FD") or None,
             display_name="lab-arm-vm", shape="VM.Standard.A1.Flex",
             shape_config=m.LaunchInstanceShapeConfigDetails(
                 ocpus=OCPUS, memory_in_gbs=MEM_GB),
@@ -170,6 +172,32 @@ def port(p):
               f"listening or OS firewall)")
 
 
+def db():
+    # connect from MY PC to the 26ai Free PDB on the VM (thin mode,
+    # no client install). Password: env LAB_DB_PW, never printed.
+    import oracledb
+    ip = json.loads(STATE.read_text())["ip"]
+    t0 = time.time()
+    try:
+        con = oracledb.connect(user="system",
+                               password=os.environ["LAB_DB_PW"],
+                               dsn=f"{ip}:1521/FREEPDB1",
+                               tcp_connect_timeout=15)
+    except oracledb.Error as e:
+        print(f"connect FAILED after {time.time() - t0:.1f} s:",
+              mask(str(e)).splitlines()[0])
+        return
+    print(f"connected in {time.time() - t0:.1f} s")
+    cur = con.cursor()
+    for sql in ("select banner_full from v$version",
+                "select sys_context('userenv','con_name') from dual",
+                "select platform_name from v$database",
+                "select round(sum(bytes)/1024/1024/1024,2) || ' GB' "
+                "from dba_data_files"):
+        print(" ", mask(" ".join(str(cur.execute(sql).fetchone()[0])
+                                  .split())))
+
+
 def allow(p):
     sl = find("sl", "lab-ssh-my-ip-only")
     ports = sorted({r.tcp_options.destination_port_range.min
@@ -215,7 +243,7 @@ def net_down():
 
 cmd = sys.argv[1]
 arg = sys.argv[2] if len(sys.argv) > 2 else ""
-{"net-up": net_up, "vm-up": vm_up, "show": show,
+{"net-up": net_up, "vm-up": vm_up, "show": show, "db": db,
  "vm-down": vm_down, "net-down": net_down}.get(
     cmd, lambda: None)()
 if cmd == "ssh":

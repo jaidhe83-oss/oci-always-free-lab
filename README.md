@@ -151,6 +151,27 @@ Each ACL/mTLS change took 17–20 s. The script masks your IP, OCIDs and region 
 
 `ip` replaces the whole allow list with your current IP (right for a one-person lab). The network is removed with `python 14_vm_lab.py net-down`.
 
+## Episode 8: the free Arm VM (205 x "Out of host capacity"), then Oracle 26ai Free on it
+
+`14_vm_lab.py` builds the network and the Always Free Arm VM (A1.Flex), all in compartment `en-lab`, SSH only from your IP. `17_budget.py create` adds a monthly budget with email alerts at actual and forecast spend of 1 (set it BEFORE any upgrade).
+
+| Step | Command | My result (8-10 Dec 2026) |
+|---|---|---|
+| 1 | `python 14_vm_lab.py net-up` | VCN, gateway, route, security list (tcp 22 from my IP), subnet in 9 s |
+| 2 | `python 14_vm_lab.py vm-up` (retried in a loop; `VM_FD=FAULT-DOMAIN-1..3`, `VM_OCPUS=1`, `VM_MEM_GB=6`) | 205 refusals: 204 x 500 "Out of host capacity" + one 429 (tries too close together) |
+| 3 | `python 17_budget.py create` | budget + alerts at 1 (actual and forecast) |
+| 4 | (Pay As You Go upgrade submitted) | try 206: RUNNING in 37 s, less than an hour later (timing, not proof) |
+| 5 | `ssh "sudo dnf install -y oracle-ai-database-preinstall-26ai"` | 2 min 16 s |
+| 6 | download `oracle-ai-database-free-26ai-23.26.3-1.el9.aarch64.rpm` + `sha256sum` | 1.36 GB in 19 s, checksum matches Oracle's page |
+| 7 | `sudo dnf install -y ./oracle-ai-database-free-26ai-*.rpm` | 2 min 6 s |
+| 8 | `sudo /etc/init.d/oracle-free-26ai configure` | database FREE + FREEPDB1 in 4 min 56 s |
+| 9 | `python 14_vm_lab.py db` | FAILED after 15 s (port 1521 blocked) |
+| 10 | `python 14_vm_lab.py allow 1521` | security list opened for my IP; port test: still no answer |
+| 11 | `ssh "sudo firewall-cmd --permanent --add-port=1521/tcp; sudo firewall-cmd --reload"` | port 1521 open in 0.1 s |
+| 12 | `python 14_vm_lab.py db` (needs `LAB_DB_PW`) | connected in 0.6 s: Oracle AI Database 26ai Free 23.26.3, Linux AARCH64 |
+
+Lessons: Always Free compute only in your home region; with one availability domain, rotate fault domains and retry slowly; set a budget alert before upgrading; a port needs BOTH the security list and the Linux firewall. Idle Always Free VMs can be reclaimed (7 days under 20% CPU, network and memory), so give the server real work. Remove with `python 14_vm_lab.py vm-down` then `net-down`.
+
 ## Always finish with
 
 ```
