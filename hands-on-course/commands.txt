@@ -1,0 +1,321 @@
+ORACLE CLOUD FREE TIER: COMPLETE HANDS-ON LAB
+All commands of the course, in order. The Engineer's Notebook.
+
+Windows: use PowerShell. Mac and Linux: see the second part of this file.
+Put every file of this ZIP directly into C:\lab (not into a folder inside it).
+Addresses such as 198.51.100.20 are examples. Use your own.
+
+
+=== CHAPTER 4: control the cloud from your PC ===
+
+python --version
+mkdir C:\lab
+cd C:\lab
+python -m pip install oci
+
+mkdir $HOME\.oci
+copy $HOME\Downloads\*.pem $HOME\.oci\api_key.pem
+
+  Type the next line BY HAND. First copy the configuration again from
+  Notepad. If you copy this command, you lose the configuration.
+Get-Clipboard | Set-Content $HOME\.oci\config
+
+(Get-Content $HOME\.oci\config) -replace 'key_file=.*','key_file=~/.oci/api_key.pem' | Set-Content $HOME\.oci\config
+type $HOME\.oci\config
+
+python hello_cloud.py
+
+
+=== CHAPTER 5: your free Oracle 26ai database ===
+
+In the browser (Database actions, SQL), one after the other:
+
+select banner_full from v$version;
+create table hello (id number, note varchar2(40));
+insert into hello values (1, 'my first cloud row');
+select * from hello;
+
+In PowerShell:
+
+python -m pip install oracledb
+Expand-Archive $HOME\Downloads\Wallet_CLOUDLAB.zip -DestinationPath wallet
+dir wallet -Name
+python connect.py
+
+
+=== CHAPTER 6: lock it to your address ===
+
+  Type the next line BY HAND, right after you copied the connection string.
+Get-Clipboard | Set-Content dsn.txt
+
+python connect2.py
+curl.exe https://checkip.amazonaws.com
+
+
+=== CHAPTER 7: search by meaning ===
+
+The model file (Oracle, about 117 MB as a ZIP):
+https://adwc4pm.objectstorage.us-ashburn-1.oci.customer-oci.com/p/TtH6hL2y25EypZ0-rrczRZ1aXp7v1ONbRBfCiT-BDBN8WLKQ3lgyW6RxCfIFLdA6/n/adwc4pm/b/OML-ai-models/o/all_MiniLM_L12_v2_augmented.zip
+If this link has changed, Oracle's page is:
+https://blogs.oracle.com/machinelearning/post/use-our-prebuilt-onnx-model-now-available-for-embedding-generation-in-oracle-database-23ai
+Unpack it and put all_MiniLM_L12_v2.onnx into C:\lab.
+
+python load_model.py
+python sql.py
+
+At the SQL> prompt:
+
+create table notes (id number, note varchar2(80), emb vector);
+@notes.sql
+update notes set emb = vector_embedding(minilm using note as data);
+select id, note from notes where note like '%kicked out%';
+select note, round(vector_distance(emb, vector_embedding(minilm using 'my server got kicked out of the cluster' as data), cosine), 2) dist from notes order by dist fetch first 2 rows only;
+select note, round(vector_distance(emb, vector_embedding(minilm using 'cannot sign in' as data), cosine), 2) dist from notes order by dist fetch first 2 rows only;
+exit
+
+
+=== CHAPTER 8: tables and JSON ===
+
+python sql.py
+
+At the SQL> prompt:
+
+@orders.sql
+insert into customer_dv values ('{"_id":1, "name":"Asha", "orders":[{"orderId":10, "item":"laptop", "status":"NEW"}]}');
+select * from customers;
+select * from orders;
+update orders set status = 'SHIPPED' where id = 10;
+select json_serialize(json_transform(data, remove '$._metadata')) doc from customer_dv;
+exit
+
+
+=== CHAPTER 10: log in with SSH ===
+
+cd C:\lab
+copy $HOME\Downloads\ssh-key-*.key C:\lab\free-server.key
+dir *.key
+ssh -i free-server.key opc@198.51.100.20
+
+If you see UNPROTECTED PRIVATE KEY FILE:
+
+icacls free-server.key /inheritance:r /grant:r "${env:USERNAME}:R"
+
+On the server:
+
+cat /etc/oracle-release
+uname -m
+nproc; free -h
+df -h /
+exit
+
+
+=== CHAPTER 11: Oracle 26ai Free on your server ===
+
+ssh -i free-server.key opc@198.51.100.20
+
+On the server:
+
+sudo dnf install -y oracle-ai-database-preinstall-26ai
+curl -LO https://download.oracle.com/otn-pub/otn_software/db-free/oracle-ai-database-free-26ai-23.26.3-1.el9.aarch64.rpm
+sha256sum *.rpm
+  Compare the number with the one on Oracle's download page:
+  https://www.oracle.com/database/free/download/
+sudo dnf install -y ./oracle-ai-database-free-26ai-*.rpm
+sudo /etc/init.d/oracle-free-26ai configure
+exit
+
+On your PC (first put your server's address into the line HOST):
+
+notepad connect3.py
+python connect3.py
+
+Second wall, on the server:
+
+sudo firewall-cmd --list-services
+sudo firewall-cmd --permanent --add-port=1521/tcp
+sudo firewall-cmd --reload
+exit
+
+Then on your PC again:
+
+python connect3.py
+
+
+=== CHAPTER 12: the lab in one script ===
+
+python lab.py status
+python lab.py up
+python lab.py stop
+python lab.py down
+python lab.py down --yes
+
+
+=== CHAPTER 13: break it, and fix it ===
+
+Fault 1, stopped database. In the console: your database → More actions → Stop.
+python connect2.py
+  Then: More actions → Start, wait for Available, and again:
+python connect2.py
+
+Fault 2, locked user:
+python sql.py
+
+At the SQL> prompt:
+
+create profile lab_profile limit failed_login_attempts 3;
+create user app_user identified by "Notebook2026Lab" profile lab_profile;
+grant create session to app_user;
+exit
+
+python login.py
+  (user: app_user, three times a WRONG password, then the right one: Notebook2026Lab)
+python sql.py
+
+At the SQL> prompt:
+
+select username, account_status from dba_users where username = 'APP_USER';
+alter user app_user account unlock;
+exit
+
+python login.py
+
+Optional clean-up, in python sql.py:
+drop user app_user;
+drop profile lab_profile;
+
+Fault 3, wrong service name (first put your server's address into the line HOST):
+notepad svc.py
+python svc.py FREEPDB
+ssh -i free-server.key opc@198.51.100.20
+
+On the server:
+
+H=/opt/oracle/product/26ai/dbhomeFree
+sudo -u oracle ORACLE_HOME=$H $H/bin/lsnrctl status | grep Service
+exit
+
+python svc.py FREEPDB1
+
+
+=== CHAPTER 14: reboot, and undo a mistake ===
+
+ssh -i free-server.key opc@198.51.100.20
+sudo reboot
+  Wait a minute, then:
+python connect3.py
+ssh -i free-server.key opc@198.51.100.20
+
+On the server:
+
+sudo systemctl status oracle-free-26ai --no-pager
+sudo systemctl enable oracle-free-26ai
+sudo systemctl start oracle-free-26ai
+sudo systemctl is-enabled oracle-free-26ai
+exit
+
+python connect3.py
+
+The real test, reboot again:
+ssh -i free-server.key opc@198.51.100.20
+sudo reboot
+  Wait two minutes (the database starts too), then:
+python connect3.py
+
+Undo a mistake, in the cloud database:
+python sql.py
+
+At the SQL> prompt:
+
+select * from hello;
+delete from hello;
+select * from hello;
+select * from hello as of timestamp systimestamp - interval '5' minute;
+insert into hello select * from hello as of timestamp systimestamp - interval '5' minute;
+select * from hello;
+drop table hello;
+select * from hello;
+flashback table hello to before drop;
+select * from hello;
+exit
+
+
+=== CHAPTER 15: a small web page from your database ===
+
+scp -i free-server.key app.py opc@198.51.100.20:
+ssh -i free-server.key opc@198.51.100.20
+
+On the server:
+
+sudo dnf install -y python3-pip
+pip3 install --user oracledb
+sudo firewall-cmd --permanent --add-port=8080/tcp
+sudo firewall-cmd --reload
+
+On your PC, your address:
+curl.exe https://checkip.amazonaws.com
+
+In the console: cloud-lab-net → Security → Default Security List
+→ Security rules → Add Ingress Rules:
+  source = your address/32, destination port = 8080
+
+On the server:
+
+python3 app.py
+
+In your browser (your server's address):
+http://198.51.100.20:8080
+  A warning page about HTTP? Click "Continue to site".
+  Stop the page with Ctrl+C, then: exit
+
+
+=== CHAPTER 16: what it costs, and clean up ===
+
+python lab.py status
+
+
+======================================================================
+MAC AND LINUX
+Only the commands that are different. Everything else is the same.
+I recorded the course on Windows; these are the matching commands.
+On Linux, use "xclip -o -selection clipboard" instead of "pbpaste".
+======================================================================
+
+--- Chapter 4 ---
+python3 --version
+mkdir -p ~/lab
+cd ~/lab
+python3 -m venv venv
+source venv/bin/activate
+  Run the "source" line again in every new Terminal window.
+  After it, "python" works as in the video.
+python -m pip install oci
+mkdir -p ~/.oci
+cp ~/Downloads/*.pem ~/.oci/api_key.pem
+  Type the next line by hand, after copying the configuration again:
+pbpaste > ~/.oci/config
+python -c "import re,os; p=os.path.expanduser('~/.oci/config'); s=open(p).read(); open(p,'w').write(re.sub(r'key_file=.*','key_file=~/.oci/api_key.pem',s))"
+chmod 600 ~/.oci/config ~/.oci/api_key.pem
+cat ~/.oci/config
+
+--- Chapter 5 ---
+unzip ~/Downloads/Wallet_CLOUDLAB.zip -d wallet
+ls wallet
+  If Safari already unpacked the ZIP for you:
+  cp -r ~/Downloads/Wallet_CLOUDLAB wallet
+
+--- Chapter 6 ---
+pbpaste > dsn.txt
+curl https://checkip.amazonaws.com
+
+--- Chapter 10 ---
+cd ~/lab
+cp ~/Downloads/ssh-key-*.key free-server.key
+  If you downloaded a second file that ends with .pub, you don't need it.
+chmod 400 free-server.key
+ssh -i free-server.key opc@198.51.100.20
+
+--- Chapter 11 ---
+nano connect3.py
+
+--- Chapter 13 ---
+nano svc.py
