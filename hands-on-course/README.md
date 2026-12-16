@@ -2,7 +2,7 @@
 
 Files for the video course *Oracle Cloud Free Tier: Complete Hands-On Lab* on The Engineer's Notebook.
 
-**Download:** [oracle-cloud-hands-on-lab-files.zip](https://github.com/jaidhe83-oss/oci-always-free-lab/raw/main/hands-on-course/oracle-cloud-hands-on-lab-files.zip)
+**Download:** [oracle-cloud-hands-on-lab-files.zip](https://github.com/engineers-notebook-labs/oci-always-free-lab/raw/main/hands-on-course/oracle-cloud-hands-on-lab-files.zip)
 Unpack it and copy all files **directly** into `C:\lab` (Mac/Linux: `~/lab`).
 
 `commands.txt` has every command of the course, chapter by chapter, plus the Mac/Linux differences.
